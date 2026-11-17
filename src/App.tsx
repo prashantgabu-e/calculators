@@ -561,17 +561,17 @@ function App() {
 function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
   return (
     <nav aria-label="Mobile navigation" className="mobile-bottom-nav">
+      <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} to="/unit-price-calculator">
+        <Tag size={19} strokeWidth={2.1} />
+        <span>Unit Price</span>
+      </NavLink>
       <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} end to="/">
         <LayoutGrid size={19} strokeWidth={2.1} />
         <span>Explore</span>
       </NavLink>
-      <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} to="/simple-calculator">
-        <Calculator size={19} strokeWidth={2.1} />
-        <span>Calculate</span>
-      </NavLink>
       <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} to="/sip-calculator">
         <PiggyBank size={19} strokeWidth={2.1} />
-        <span>Plan</span>
+        <span>SIP</span>
       </NavLink>
       <button aria-label="Open all calculators" className="bottom-nav-item" onClick={onOpenMenu} type="button">
         <Menu size={20} strokeWidth={2.1} />
@@ -1523,17 +1523,20 @@ function UnitPriceCalculatorPage() {
   const [price, setPrice] = useState("");
   const [quantityPerItem, setQuantityPerItem] = useState("");
   const [itemCount, setItemCount] = useState("1");
+  const [quantityToCalculate, setQuantityToCalculate] = useState("1");
   const [uom, setUom] = useState<UnitPriceUomKey>("ml");
   const [customUom, setCustomUom] = useState("");
 
   const totalPrice = toNumber(price);
   const quantity = toNumber(quantityPerItem);
   const count = toNumber(itemCount);
+  const requestedQuantity = toNumber(quantityToCalculate);
   const hasValidInputs = totalPrice > 0 && quantity > 0 && count > 0;
   const uomLabel = uom === "custom" ? customUom.trim() || "custom unit" : unitPriceUomLabels[uom];
   const totalQuantity = hasValidInputs ? quantity * count : 0;
   const pricePerItem = hasValidInputs ? totalPrice / count : 0;
   const pricePerUom = hasValidInputs ? totalPrice / totalQuantity : 0;
+  const requestedQuantityPrice = hasValidInputs && requestedQuantity > 0 ? pricePerUom * requestedQuantity : 0;
   const comparison = getUnitPriceComparison(uom, pricePerUom);
   const perItemDescription = `${formatValue(quantity, 4)} ${uomLabel} each`;
 
@@ -1544,6 +1547,7 @@ function UnitPriceCalculatorPage() {
           <Field label="Number of items" onChange={setItemCount} placeholder="1" value={itemCount} />
           <Field label="Quantity per item" onChange={setQuantityPerItem} placeholder="100" value={quantityPerItem} />
           <Field label="Total price" onChange={setPrice} placeholder="350" suffix="₹" value={price} />
+          <Field label="Quantity to calculate" onChange={setQuantityToCalculate} placeholder="1" value={quantityToCalculate} />
           <SelectField
             label="Unit of measure"
             onChange={(next) => setUom(next as UnitPriceUomKey)}
@@ -1553,15 +1557,13 @@ function UnitPriceCalculatorPage() {
           {uom === "custom" ? (
             <Field label="Custom UOM label" onChange={setCustomUom} placeholder="capsules" value={customUom} />
           ) : null}
-          <div className="calculator-note">
-            Enter the quantity in one item. For a 4 × 100 ml pack, enter 100 ml and 4 items.
-          </div>
         </FormGrid>
       </article>
       <ResultPanel
         items={[
           { label: "Price per item", value: hasValidInputs ? `${formatUnitPrice(pricePerItem)} · ${perItemDescription}` : "—" },
           { label: `Price per 1 ${uomLabel}`, value: hasValidInputs ? formatUnitPrice(pricePerUom) : "—" },
+          { label: `Price for ${formatValue(requestedQuantity, 4)} ${uomLabel}`, value: requestedQuantityPrice > 0 ? formatUnitPrice(requestedQuantityPrice) : "—" },
           { label: "Total measured quantity", value: hasValidInputs ? `${formatValue(totalQuantity, 4)} ${uomLabel}` : "—" },
           ...(comparison
             ? [{ label: `Comparison price per ${comparison.label}`, value: hasValidInputs ? formatCurrencyAmount(comparison.value, "INR") : "—" }]
