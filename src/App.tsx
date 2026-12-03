@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import fx from "money";
 import { type ReactNode, useEffect, useState } from "react";
-import { Link, NavLink, Route, Routes } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import {
   CalorieCalculatorPage,
   CreditCardEmiCalculatorPage,
@@ -101,7 +101,7 @@ type FrankfurterRateResponse = {
   rate?: number;
 };
 
-const TODAY = "2026-08-29";
+const TODAY = new Date().toLocaleDateString("en-CA");
 const currencyLabels: Record<string, string> = {
   USD: "US Dollar",
   INR: "Indian Rupee",
@@ -522,8 +522,9 @@ function App() {
       />
       <main className="content">
         <Routes>
+          <Route path="/" element={<Navigate replace to="/unit-price-calculator" />} />
           <Route
-            path="/"
+            path="/explore"
             element={
               <DashboardPage
                 isCompactViewport={isCompactViewport}
@@ -553,19 +554,23 @@ function App() {
           ))}
         </Routes>
       </main>
-      <MobileBottomNav onOpenMenu={() => setIsMobileSidebarOpen(true)} />
+      <MobileBottomNav />
     </div>
   );
 }
 
-function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
+function MobileBottomNav() {
   return (
     <nav aria-label="Mobile navigation" className="mobile-bottom-nav">
       <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} to="/unit-price-calculator">
         <Tag size={19} strokeWidth={2.1} />
         <span>Unit Price</span>
       </NavLink>
-      <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} end to="/">
+      <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} to="/percentage-calculator">
+        <Percent size={19} strokeWidth={2.1} />
+        <span>Percentage</span>
+      </NavLink>
+      <NavLink className={({ isActive }) => `bottom-nav-item${isActive ? " active" : ""}`} to="/explore">
         <LayoutGrid size={19} strokeWidth={2.1} />
         <span>Explore</span>
       </NavLink>
@@ -573,10 +578,6 @@ function MobileBottomNav({ onOpenMenu }: { onOpenMenu: () => void }) {
         <PiggyBank size={19} strokeWidth={2.1} />
         <span>SIP</span>
       </NavLink>
-      <button aria-label="Open all calculators" className="bottom-nav-item" onClick={onOpenMenu} type="button">
-        <Menu size={20} strokeWidth={2.1} />
-        <span>More</span>
-      </button>
     </nav>
   );
 }
@@ -716,7 +717,7 @@ function Sidebar({
         </button>
 
         <nav aria-label="Primary" className="nav-list">
-          <NavLink className={({ isActive }) => navClass(isActive)} end onClick={isCompactViewport ? onClose : undefined} to="/">
+          <NavLink className={({ isActive }) => navClass(isActive)} end onClick={isCompactViewport ? onClose : undefined} to="/explore">
             <LayoutGrid size={17} strokeWidth={2.1} />
             <span>All calculators</span>
           </NavLink>
@@ -1138,6 +1139,7 @@ function SipCalculatorPage() {
       ? monthly * months
       : monthly * (((1 + rate) ** months - 1) / rate) * (1 + rate);
   const invested = monthly * months;
+  const valid = monthly > 0 && toNumber(years) > 0 && annualReturn.trim() !== "" && Number.isFinite(Number(annualReturn.replace(/,/g, ""))) && toNumber(annualReturn) >= 0;
 
   return (
     <section className="calculator-grid">
@@ -1147,12 +1149,13 @@ function SipCalculatorPage() {
           <Field label="Expected return" onChange={setAnnualReturn} placeholder="12" suffix="%" value={annualReturn} />
           <Field label="Years" onChange={setYears} placeholder="10" value={years} />
         </FormGrid>
+        <p className="calculator-note">Estimate assumes a constant annual return and contributions at the start of each month. Returns are not guaranteed.</p>
       </article>
       <ResultPanel
         items={[
-          { label: "Invested amount", value: formatMoney(invested) },
-          { label: "Estimated returns", value: formatMoney(futureValue - invested) },
-          { label: "Future value", value: formatMoney(futureValue) }
+          { label: "Invested amount", value: valid ? formatMoney(invested) : "—" },
+          { label: "Estimated returns", value: valid ? formatMoney(futureValue - invested) : "—" },
+          { label: "Future value", value: valid ? formatMoney(futureValue) : "—" }
         ]}
       />
     </section>
@@ -1166,6 +1169,7 @@ function EmiCalculatorPage() {
 
   const payment = calculateEmi(toNumber(principal), toNumber(annualRate), toNumber(years));
   const totalPayment = payment.emi * payment.months;
+  const valid = toNumber(principal) > 0 && toNumber(years) > 0 && annualRate.trim() !== "" && Number.isFinite(Number(annualRate.replace(/,/g, ""))) && toNumber(annualRate) >= 0;
 
   return (
     <section className="calculator-grid">
@@ -1175,12 +1179,13 @@ function EmiCalculatorPage() {
           <Field label="Interest rate" onChange={setAnnualRate} placeholder="8.5" suffix="%" value={annualRate} />
           <Field label="Tenure" onChange={setYears} placeholder="5" suffix="Years" value={years} />
         </FormGrid>
+        <p className="calculator-note">Estimate assumes a fixed interest rate and regular monthly payments; fees are excluded.</p>
       </article>
       <ResultPanel
         items={[
-          { label: "Monthly EMI", value: formatMoney(payment.emi) },
-          { label: "Total interest", value: formatMoney(totalPayment - toNumber(principal)) },
-          { label: "Total payment", value: formatMoney(totalPayment) }
+          { label: "Monthly EMI", value: valid ? formatMoney(payment.emi) : "—" },
+          { label: "Total interest", value: valid ? formatMoney(totalPayment - toNumber(principal)) : "—" },
+          { label: "Total payment", value: valid ? formatMoney(totalPayment) : "—" }
         ]}
       />
     </section>
@@ -1520,12 +1525,17 @@ function DiscountCalculatorPage() {
 }
 
 function UnitPriceCalculatorPage() {
+  const [mode, setMode] = useState("price");
   const [price, setPrice] = useState("");
   const [quantityPerItem, setQuantityPerItem] = useState("");
   const [itemCount, setItemCount] = useState("1");
   const [quantityToCalculate, setQuantityToCalculate] = useState("1");
   const [uom, setUom] = useState<UnitPriceUomKey>("ml");
   const [customUom, setCustomUom] = useState("");
+  const [valueLabel, setValueLabel] = useState("steps");
+  const [secondPrice, setSecondPrice] = useState("");
+  const [secondQuantity, setSecondQuantity] = useState("");
+  const [secondUom, setSecondUom] = useState<UnitPriceUomKey>("ml");
 
   const totalPrice = toNumber(price);
   const quantity = toNumber(quantityPerItem);
@@ -1539,14 +1549,23 @@ function UnitPriceCalculatorPage() {
   const requestedQuantityPrice = hasValidInputs && requestedQuantity > 0 ? pricePerUom * requestedQuantity : 0;
   const comparison = getUnitPriceComparison(uom, pricePerUom);
   const perItemDescription = `${formatValue(quantity, 4)} ${uomLabel} each`;
+  const unitFactor = (unit: UnitPriceUomKey) => unit === "l" || unit === "kg" ? 1000 : 1;
+  const unitGroup = (unit: UnitPriceUomKey) => unit === "ml" || unit === "l" ? "volume" : unit === "g" || unit === "kg" ? "weight" : unit;
+  const comparable = mode === "price" && hasValidInputs && toNumber(secondPrice) > 0 && toNumber(secondQuantity) > 0 && unitGroup(uom) === unitGroup(secondUom);
+  const firstRate = pricePerUom / unitFactor(uom);
+  const secondRate = toNumber(secondPrice) / (toNumber(secondQuantity) * unitFactor(secondUom));
+  const savings = comparable ? Math.abs(firstRate - secondRate) / Math.max(firstRate, secondRate) * 100 : 0;
+  const showValue = (amount: number) => mode === "price" ? formatUnitPrice(amount) : `${formatValue(amount, 4)} ${valueLabel.trim() || "units"}`;
 
   return (
     <section className="calculator-grid">
       <article className="panel">
         <FormGrid>
+          <SegmentedControl label="Calculate" onChange={setMode} options={[{ label: "Unit price", value: "price" }, { label: "Rate per unit", value: "rate" }]} value={mode} />
           <Field label="Number of items" onChange={setItemCount} placeholder="1" value={itemCount} />
           <Field label="Quantity per item" onChange={setQuantityPerItem} placeholder="100" value={quantityPerItem} />
-          <Field label="Total price" onChange={setPrice} placeholder="350" suffix="₹" value={price} />
+          <Field label={mode === "price" ? "Total price" : "Total value"} onChange={setPrice} placeholder="350" suffix={mode === "price" ? "₹" : undefined} value={price} />
+          {mode === "rate" ? <label className="field"><span>Value label</span><div className="input-shell"><input type="text" value={valueLabel} onChange={(event) => setValueLabel(event.target.value)} /></div></label> : null}
           <Field label="Quantity to calculate" onChange={setQuantityToCalculate} placeholder="1" value={quantityToCalculate} />
           <SelectField
             label="Unit of measure"
@@ -1558,14 +1577,16 @@ function UnitPriceCalculatorPage() {
             <Field label="Custom UOM label" onChange={setCustomUom} placeholder="capsules" value={customUom} />
           ) : null}
         </FormGrid>
+        {mode === "price" ? <details><summary>Compare another product</summary><FormGrid><Field label="Product 2 total price" onChange={setSecondPrice} value={secondPrice} suffix="₹" /><Field label="Product 2 total quantity" onChange={setSecondQuantity} value={secondQuantity} /><SelectField label="Product 2 unit" onChange={(next) => setSecondUom(next as UnitPriceUomKey)} options={Object.entries(unitPriceUomLabels).filter(([key]) => key !== "custom").map(([value, label]) => ({ value, label }))} value={secondUom} /></FormGrid><p className="calculator-note">{comparable ? (savings < 0.000001 ? "Both products have the same unit price." : `Product ${firstRate < secondRate ? "1" : "2"} is ${formatValue(savings)}% cheaper per unit.`) : "Enter both products with compatible units to compare."}</p></details> : null}
+        {hasValidInputs ? <p className="calculator-note">{showValue(totalPrice)} ÷ {formatValue(totalQuantity, 4)} {uomLabel} = {showValue(pricePerUom)} per {uomLabel}</p> : <p className="calculator-note">Enter positive values for items, quantity and {mode === "price" ? "price" : "total value"}.</p>}
       </article>
       <ResultPanel
         items={[
-          { label: "Price per item", value: hasValidInputs ? `${formatUnitPrice(pricePerItem)} · ${perItemDescription}` : "—" },
-          { label: `Price per 1 ${uomLabel}`, value: hasValidInputs ? formatUnitPrice(pricePerUom) : "—" },
-          { label: `Price for ${formatValue(requestedQuantity, 4)} ${uomLabel}`, value: requestedQuantityPrice > 0 ? formatUnitPrice(requestedQuantityPrice) : "—" },
+          { label: mode === "price" ? "Price per item" : "Value per item", value: hasValidInputs ? `${showValue(pricePerItem)} · ${perItemDescription}` : "—" },
+          { label: `${mode === "price" ? "Price" : "Value"} per 1 ${uomLabel}`, value: hasValidInputs ? showValue(pricePerUom) : "—" },
+          { label: `${mode === "price" ? "Price" : "Value"} for ${formatValue(requestedQuantity, 4)} ${uomLabel}`, value: requestedQuantityPrice > 0 ? showValue(requestedQuantityPrice) : "—" },
           { label: "Total measured quantity", value: hasValidInputs ? `${formatValue(totalQuantity, 4)} ${uomLabel}` : "—" },
-          ...(comparison
+          ...(comparison && mode === "price"
             ? [{ label: `Comparison price per ${comparison.label}`, value: hasValidInputs ? formatCurrencyAmount(comparison.value, "INR") : "—" }]
             : [])
         ]}
@@ -1578,6 +1599,7 @@ function AgeCalculatorPage() {
   const [birthDate, setBirthDate] = useState("");
   const [targetDate, setTargetDate] = useState("");
   const age = calculateAge(birthDate, targetDate);
+  const valid = Boolean(birthDate && targetDate && targetDate >= birthDate);
 
   return (
     <section className="calculator-grid">
@@ -1589,10 +1611,13 @@ function AgeCalculatorPage() {
       </article>
       <ResultPanel
         items={[
-          { label: "Years", value: String(age.years) },
-          { label: "Months", value: String(age.months) },
-          { label: "Days", value: String(age.days) },
-          { label: "Total days", value: formatInteger(age.totalDays) }
+          { label: "Years", value: valid ? String(age.years) : "—" },
+          { label: "Months", value: valid ? String(age.months) : "—" },
+          { label: "Days", value: valid ? String(age.days) : "—" },
+          { label: "Total days", value: valid ? formatInteger(age.totalDays) : "—" },
+          { label: "Total weeks", value: valid ? formatValue(age.totalDays / 7, 2) : "—" },
+          { label: "Total minutes (date-based)", value: valid ? formatInteger(age.totalDays * 24 * 60) : "—" },
+          { label: "Total seconds (date-based)", value: valid ? formatInteger(age.totalDays * 24 * 60 * 60) : "—" }
         ]}
       />
     </section>
@@ -1730,6 +1755,7 @@ function ConverterPage() {
   const [toUnit, setToUnit] = useState("kilometer");
   const [value, setValue] = useState("");
   const [currencyRate, setCurrencyRate] = useState<CurrencyRateState>(() => getFallbackCurrencyRate("USD", "INR"));
+  const [rateRefresh, setRateRefresh] = useState(0);
 
   useEffect(() => {
     const entries = Object.keys(converterOptions[category]);
@@ -1752,7 +1778,12 @@ function ConverterPage() {
       return;
     }
 
-    const fallbackRate = getFallbackCurrencyRate(safeFromUnit, safeToUnit);
+    const cacheKey = `calcverse-rate-${safeFromUnit}-${safeToUnit}`;
+    let fallbackRate = getFallbackCurrencyRate(safeFromUnit, safeToUnit);
+    try {
+      const cached = JSON.parse(localStorage.getItem(cacheKey) ?? "null") as CurrencyRateState | null;
+      if (cached && Number.isFinite(cached.rate) && cached.rate > 0 && typeof cached.date === "string") fallbackRate = { ...cached, isLive: false, source: "Cached Frankfurter rate (may be stale)" };
+    } catch { /* Storage may be unavailable. */ }
     setCurrencyRate(fallbackRate);
 
     if (safeFromUnit === safeToUnit) {
@@ -1777,12 +1808,14 @@ function ConverterPage() {
           throw new Error("Invalid exchange rate");
         }
 
-        setCurrencyRate({
+        const nextRate = {
           date: data.date ?? "Latest available",
           isLive: true,
           rate,
           source: "Frankfurter + money.js"
-        });
+        };
+        setCurrencyRate(nextRate);
+        try { localStorage.setItem(cacheKey, JSON.stringify(nextRate)); } catch { /* The conversion still works without storage. */ }
       })
       .catch((error: unknown) => {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -1793,13 +1826,13 @@ function ConverterPage() {
       });
 
     return () => controller.abort();
-  }, [category, safeFromUnit, safeToUnit]);
+  }, [category, safeFromUnit, safeToUnit, rateRefresh]);
 
   const resultItems =
     category === "currency"
       ? [
-          { label: "Converted value", value: formatCurrencyAmount(converted, safeToUnit) },
-          { label: "Exchange rate", value: `1 ${safeFromUnit} = ${formatValue(currencyRate.rate, 6)} ${safeToUnit}` },
+          { label: "Converted value", value: currencyRate.rate > 0 && value.trim() ? formatCurrencyAmount(converted, safeToUnit) : "—" },
+          { label: "Exchange rate", value: currencyRate.rate > 0 ? `1 ${safeFromUnit} = ${formatValue(currencyRate.rate, 6)} ${safeToUnit}` : "Unavailable" },
           { label: "Rate date", value: currencyRate.date },
           { label: "Source", value: currencyRate.source }
         ]
@@ -1812,6 +1845,7 @@ function ConverterPage() {
   return (
     <section className="calculator-grid">
       <article className="panel">
+        {category === "currency" ? <button className="theme-toggle" onClick={() => setRateRefresh((current) => current + 1)} type="button">Refresh exchange rate</button> : null}
         <FormGrid>
           <SelectField
             label="Category"
@@ -1966,6 +2000,7 @@ function SegmentedControl({
 }
 
 function ResultPanel({ items }: { items: ResultItem[] }) {
+  const [copyStatus, setCopyStatus] = useState("");
   return (
     <article className="panel result-panel">
       {items.map((item) => (
@@ -1974,6 +2009,7 @@ function ResultPanel({ items }: { items: ResultItem[] }) {
           <strong>{item.value}</strong>
         </div>
       ))}
+      <button className="result-copy" onClick={() => { if (!navigator.clipboard) { setCopyStatus("Copy unavailable"); return; } void navigator.clipboard.writeText(items.map((item) => `${item.label}: ${item.value}`).join("\n")).then(() => setCopyStatus("Copied"), () => setCopyStatus("Copy unavailable")); }} type="button">{copyStatus || "Copy results"}</button>
     </article>
   );
 }
@@ -2091,13 +2127,11 @@ function convertCurrency(value: number, from: string, to: string, rate: number) 
 }
 
 function getFallbackCurrencyRate(from: string, to: string): CurrencyRateState {
-  const fromRate = fallbackCurrencyRates[from] ?? 1;
-  const toRate = fallbackCurrencyRates[to] ?? 1;
   return {
-    date: "Offline estimate",
+    date: from === to ? "Not required" : "Unavailable",
     isLive: false,
-    rate: from === to ? 1 : toRate / fromRate,
-    source: "Built-in fallback + money.js"
+    rate: from === to ? 1 : 0,
+    source: from === to ? "Same currency" : "Rate unavailable; connect to refresh"
   };
 }
 
@@ -2278,7 +2312,7 @@ function calculateAge(birthDate: string, targetDate: string) {
     years -= 1;
   }
 
-  const totalDays = Math.floor((target.getTime() - birth.getTime()) / (1000 * 60 * 60 * 24));
+  const totalDays = Math.round((Date.UTC(target.getFullYear(), target.getMonth(), target.getDate()) - Date.UTC(birth.getFullYear(), birth.getMonth(), birth.getDate())) / 86400000);
 
   return { years, months, days, totalDays };
 }

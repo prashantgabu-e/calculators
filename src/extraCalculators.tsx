@@ -106,8 +106,15 @@ export function SplitBillCalculatorPage() {
 }
 
 export function DateDifferenceCalculatorPage() {
-  const [start, setStart] = useState(""), [end, setEnd] = useState(""); const a = new Date(start + "T00:00:00"), b = new Date(end + "T00:00:00"), rawDays = Math.round((b.getTime() - a.getTime()) / 86400000), days = Number.isFinite(rawDays) ? Math.max(0, rawDays) : 0; let work = 0; if (start && end) for (const d = new Date(a); d < b; d.setDate(d.getDate() + 1)) if (d.getDay() !== 0 && d.getDay() !== 6) work++;
-  return <Layout title="Date difference" results={<><Result label="Calendar days" value={days + " days"} /><Result label="Working days*" value={work + " days"} /><Result label="Weeks" value={shown(days / 7)} /></>}><Field label="Start date" suffix="" type="date" value={start} set={setStart} /><Field label="End date" suffix="" type="date" value={end} set={setEnd} /></Layout>;
+  const [start, setStart] = useState(""), [end, setEnd] = useState("");
+  const [weekend, setWeekend] = useState("sat-sun"), [holidays, setHolidays] = useState("");
+  const a = new Date(start + "T00:00:00Z"), b = new Date(end + "T00:00:00Z");
+  const valid = Boolean(start && end && Number.isFinite(a.getTime()) && Number.isFinite(b.getTime()) && b >= a);
+  const days = valid ? Math.round((b.getTime() - a.getTime()) / 86400000) : 0;
+  const holidaySet = new Set(holidays.split(/[\s,]+/).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date)));
+  let work = 0;
+  if (valid) for (let time = a.getTime(); time < b.getTime(); time += 86400000) { const date = new Date(time), day = date.getUTCDay(); const isWeekend = day === 0 || (weekend === "sat-sun" && day === 6); if (!isWeekend && !holidaySet.has(date.toISOString().slice(0, 10))) work++; }
+  return <Layout title="Date difference" results={<><Result label="Calendar days" value={valid ? days + " days" : "—"} /><Result label="Working days" value={valid ? work + " days" : "—"} /><Result label="Weeks" value={valid ? shown(days / 7) : "—"} /></>}><Field label="Start date" suffix="" type="date" value={start} set={setStart} /><Field label="End date" suffix="" type="date" value={end} set={setEnd} /><label className="field"><span>Weekend</span><div className="input-shell"><select value={weekend} onChange={(event) => setWeekend(event.target.value)}><option value="sat-sun">Saturday and Sunday</option><option value="sun">Sunday only</option></select></div></label><label className="field"><span>Holidays (YYYY-MM-DD, comma separated)</span><div className="input-shell"><input type="text" value={holidays} onChange={(event) => setHolidays(event.target.value)} placeholder="2026-01-26" /></div></label><div className="calculator-note">Counts the start date and excludes the end date. Add holidays manually; dates are not fetched online.</div></Layout>;
 }
 
 export function CalorieCalculatorPage() {
