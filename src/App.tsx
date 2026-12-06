@@ -881,27 +881,6 @@ function PercentageCalculatorPage() {
     <section className="calculator-stack">
       <article className="panel formula-panel">
         <div className="formula-row">
-          <label className="field compact grow">
-            <span>Expression</span>
-            <div className="input-shell">
-              <input
-                onChange={(event) => setExpression(event.target.value)}
-                placeholder="25% of 200"
-                type="text"
-                value={expression}
-              />
-            </div>
-          </label>
-          <div className="formula-equals">=</div>
-          <div className="result-inline">
-            <span>Result</span>
-            <strong>{expressionResult}</strong>
-          </div>
-        </div>
-      </article>
-
-      <article className="panel formula-panel">
-        <div className="formula-row">
           <label className="field compact">
             <span>What is</span>
             <div className="input-shell">
@@ -1119,6 +1098,21 @@ function PercentageCalculatorPage() {
               <span>Fraction</span>
               <strong>{decimalFraction}</strong>
             </div>
+          </div>
+        </div>
+      </article>
+      <article className="panel formula-panel">
+        <div className="formula-row">
+          <label className="field compact grow">
+            <span>Expression</span>
+            <div className="input-shell">
+              <input onChange={(event) => setExpression(event.target.value)} placeholder="25% of 200" type="text" value={expression} />
+            </div>
+          </label>
+          <div className="formula-equals">=</div>
+          <div className="result-inline">
+            <span>Result</span>
+            <strong>{expressionResult}</strong>
           </div>
         </div>
       </article>
@@ -1555,6 +1549,10 @@ function UnitPriceCalculatorPage() {
   const firstRate = pricePerUom / unitFactor(uom);
   const secondRate = toNumber(secondPrice) / (toNumber(secondQuantity) * unitFactor(secondUom));
   const savings = comparable ? Math.abs(firstRate - secondRate) / Math.max(firstRate, secondRate) * 100 : 0;
+  const comparisonStarted = Boolean(secondPrice.trim() || secondQuantity.trim());
+  const comparisonResult = comparable
+    ? savings < 0.000001 ? "Both products have the same unit price" : `Product ${firstRate < secondRate ? "1" : "2"} is ${formatValue(savings)}% cheaper per unit`
+    : "Enter positive values for both products and select compatible units";
   const showValue = (amount: number) => mode === "price" ? formatUnitPrice(amount) : `${formatValue(amount, 4)} ${valueLabel.trim() || "units"}`;
 
   return (
@@ -1577,10 +1575,15 @@ function UnitPriceCalculatorPage() {
             <Field label="Custom UOM label" onChange={setCustomUom} placeholder="capsules" value={customUom} />
           ) : null}
         </FormGrid>
-        {mode === "price" ? <details><summary>Compare another product</summary><FormGrid><Field label="Product 2 total price" onChange={setSecondPrice} value={secondPrice} suffix="₹" /><Field label="Product 2 total quantity" onChange={setSecondQuantity} value={secondQuantity} /><SelectField label="Product 2 unit" onChange={(next) => setSecondUom(next as UnitPriceUomKey)} options={Object.entries(unitPriceUomLabels).filter(([key]) => key !== "custom").map(([value, label]) => ({ value, label }))} value={secondUom} /></FormGrid><p className="calculator-note">{comparable ? (savings < 0.000001 ? "Both products have the same unit price." : `Product ${firstRate < secondRate ? "1" : "2"} is ${formatValue(savings)}% cheaper per unit.`) : "Enter both products with compatible units to compare."}</p></details> : null}
+        {mode === "price" ? <details><summary>Compare another product</summary><FormGrid><Field label="Product 2 total price" onChange={setSecondPrice} value={secondPrice} suffix="₹" /><Field label="Product 2 total quantity" onChange={setSecondQuantity} value={secondQuantity} /><SelectField label="Product 2 unit" onChange={(next) => setSecondUom(next as UnitPriceUomKey)} options={Object.entries(unitPriceUomLabels).filter(([key]) => key !== "custom").map(([value, label]) => ({ value, label }))} value={secondUom} /></FormGrid></details> : null}
         {hasValidInputs ? <p className="calculator-note">{showValue(totalPrice)} ÷ {formatValue(totalQuantity, 4)} {uomLabel} = {showValue(pricePerUom)} per {uomLabel}</p> : <p className="calculator-note">Enter positive values for items, quantity and {mode === "price" ? "price" : "total value"}.</p>}
       </article>
       <ResultPanel
+        comparisonItems={mode === "price" && comparisonStarted ? [
+          { label: `Product 1 per ${uomLabel}`, value: comparable ? formatUnitPrice(pricePerUom) : "—" },
+          { label: `Product 2 per ${uomLabel}`, value: comparable ? formatUnitPrice(secondRate * unitFactor(uom)) : "—" },
+          { label: "Result", value: comparisonResult }
+        ] : undefined}
         items={[
           { label: mode === "price" ? "Price per item" : "Value per item", value: hasValidInputs ? `${showValue(pricePerItem)} · ${perItemDescription}` : "—" },
           { label: `${mode === "price" ? "Price" : "Value"} per 1 ${uomLabel}`, value: hasValidInputs ? showValue(pricePerUom) : "—" },
@@ -1999,7 +2002,7 @@ function SegmentedControl({
   );
 }
 
-function ResultPanel({ items }: { items: ResultItem[] }) {
+function ResultPanel({ items, comparisonItems }: { items: ResultItem[]; comparisonItems?: ResultItem[] }) {
   const [copyStatus, setCopyStatus] = useState("");
   return (
     <article className="panel result-panel">
@@ -2009,7 +2012,8 @@ function ResultPanel({ items }: { items: ResultItem[] }) {
           <strong>{item.value}</strong>
         </div>
       ))}
-      <button className="result-copy" onClick={() => { if (!navigator.clipboard) { setCopyStatus("Copy unavailable"); return; } void navigator.clipboard.writeText(items.map((item) => `${item.label}: ${item.value}`).join("\n")).then(() => setCopyStatus("Copied"), () => setCopyStatus("Copy unavailable")); }} type="button">{copyStatus || "Copy results"}</button>
+      {comparisonItems ? <section className="comparison-results" aria-label="Product comparison"><h2>Product comparison</h2>{comparisonItems.map((item) => <div className="result-card" key={item.label}><span>{item.label}</span><strong>{item.value}</strong></div>)}</section> : null}
+      <button className="result-copy" onClick={() => { if (!navigator.clipboard) { setCopyStatus("Copy unavailable"); return; } void navigator.clipboard.writeText([...items, ...(comparisonItems ?? [])].map((item) => `${item.label}: ${item.value}`).join("\n")).then(() => setCopyStatus("Copied"), () => setCopyStatus("Copy unavailable")); }} type="button">{copyStatus || "Copy results"}</button>
     </article>
   );
 }
